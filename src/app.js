@@ -205,8 +205,8 @@ function photoForm(capture, note = false) {
   show(note ? 'Write a note' : capture ? 'Take a photo' : 'Upload photos', form(
     (note ? '<label>Your message<textarea name="message" placeholder="A favourite memory, or a wish for the couple…" required maxlength="700"></textarea></label>' : '') +
     input + '<img id="upload-preview" class="device-preview" alt="Preview of the first selected photo" hidden>' +
-    (note ? '' : '<label>Camera style<select name="style" id="photo-style"><option value="none">Natural</option>' +
-      '<option value="sepia(0.28) saturate(0.9)">Warm film</option><option value="grayscale(1)">Black and white</option></select></label>') +
+    (capture ? '<label>Camera style<select name="style" id="photo-style"><option value="none">Natural</option>' +
+      '<option value="sepia(0.28) saturate(0.9)">Warm film</option><option value="grayscale(1)">Black and white</option></select></label>' : '') +
     '<p class="helper">' + (note ? 'Guests in the wedding can read your note as soon as you post it.' : shotLabel()) + '</p>',
     note ? 'Post note' : 'Add to the roll', note ? 'note' : batch ? 'batch-photo' : 'photo') +
     (batch ? '<p id="upload-progress" class="helper" role="status" hidden></p>' : ''));
@@ -319,7 +319,6 @@ async function recordRecap(photos) {
 
 async function submitBatch(target) {
   const input = target.elements.file;
-  const style = target.elements.style;
   const progress = $('upload-progress');
   const submitter = target.querySelector('button[type="submit"]');
   if (!uploadBatch) {
@@ -330,21 +329,19 @@ async function submitBatch(target) {
     }
     uploadBatch = {
       entries: files.map(file => ({file, id: crypto.randomUUID().replaceAll('-', '')})),
-      filter: style.value,
       saved: 0
     };
   }
   const batch = uploadBatch;
   const total = batch.entries.length;
   input.disabled = true;
-  style.disabled = true;
   progress.hidden = false;
   try {
     while (batch.saved < total) {
       progress.textContent = 'Uploading photo ' + (batch.saved + 1) + ' of ' + total + '…';
       const entry = batch.entries[batch.saved];
       const body = new FormData();
-      body.set('file', await compressed(entry.file, batch.filter), 'wedding.jpg');
+      body.set('file', await compressed(entry.file), 'wedding.jpg');
       body.set('uploadId', entry.id);
       await request('photo', body);
       batch.saved++;
@@ -356,7 +353,6 @@ async function submitBatch(target) {
     throw failure;
   } finally {
     input.disabled = false;
-    style.disabled = batch.saved < total;
   }
   await refresh().catch(() => {});
   dialog.close();
@@ -558,7 +554,6 @@ document.addEventListener('change', event => {
     progress.hidden = !count;
     progress.textContent = count === 1 ? '1 photo selected.' : count + ' photos selected.';
     const form = event.target.form;
-    form.elements.style.disabled = false;
     form.querySelector('button[type="submit"]').textContent = 'Add to the roll';
     form.querySelector('.error').hidden = true;
   }
