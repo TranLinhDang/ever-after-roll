@@ -205,15 +205,13 @@ function photoForm(capture, note = false) {
   show(note ? 'Write a note' : capture ? 'Take a photo' : 'Upload photos', form(
     (note ? '<label>Your message<textarea name="message" placeholder="A favourite memory, or a wish for the couple…" required maxlength="700"></textarea></label>' : '') +
     input + '<img id="upload-preview" class="device-preview" alt="Preview of the first selected photo" hidden>' +
-    (capture ? '<label>Camera style<select name="style" id="photo-style"><option value="none">Natural</option>' +
-      '<option value="sepia(0.28) saturate(0.9)">Warm film</option><option value="grayscale(1)">Black and white</option></select></label>' : '') +
     '<p class="helper">' + (note ? 'Guests in the wedding can read your note as soon as you post it.' : shotLabel()) + '</p>',
     note ? 'Post note' : 'Add to the roll', note ? 'note' : batch ? 'batch-photo' : 'photo') +
     (batch ? '<p id="upload-progress" class="helper" role="status" hidden></p>' : ''));
   if (capture) $('image-input').click();
 }
 
-async function compressed(file, filter) {
+async function compressed(file) {
   let bitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -228,7 +226,6 @@ async function compressed(file, filter) {
     const context = canvas.getContext('2d');
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    if (filter) context.filter = filter;
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
     if (!blob) throw new Error('Could not prepare this photo for upload.');
@@ -382,7 +379,7 @@ async function submit(event) {
     }
     if (kind === 'join') data.invite = invite;
     if (kind === 'photo' || kind === 'note') {
-      if (data.file?.size) values.set('file', await compressed(data.file, data.style), 'wedding.jpg');
+      if (data.file?.size) values.set('file', await compressed(data.file), 'wedding.jpg');
       else values.delete('file');
     }
     const result = await request(kind, kind === 'photo' || kind === 'note' ? values : data);
@@ -506,11 +503,10 @@ async function updatePreview() {
   img.hidden = true;
   const file = input.files[0];
   if (!file) return;
-  const filter = $('photo-style')?.value;
   let url;
   try {
-    const blob = await compressed(file, filter);
-    if (!dialog.open || $('upload-preview') !== img || input.files[0] !== file || $('photo-style')?.value !== filter) return;
+    const blob = await compressed(file);
+    if (!dialog.open || $('upload-preview') !== img || input.files[0] !== file) return;
     url = URL.createObjectURL(blob);
     previewUrl = url;
     img.src = url;
@@ -557,7 +553,7 @@ document.addEventListener('change', event => {
     form.querySelector('button[type="submit"]').textContent = 'Add to the roll';
     form.querySelector('.error').hidden = true;
   }
-  if (['image-input', 'photo-style'].includes(event.target.id)) updatePreview();
+  if (event.target.id === 'image-input') updatePreview();
 });
 refresh().catch(error => {
   workspace.innerHTML = '<section class="card full"><p role="alert">' + escape(error.message) + '</p>' +
