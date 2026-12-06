@@ -30,6 +30,7 @@ let lightboxId;
 let toastTimer;
 let previewUrl;
 let currentRecap;
+let uploadBatch;
 
 async function request(path, body) {
   const options = body === undefined ? {} : {method: 'POST', body: body instanceof FormData ? body : JSON.stringify(body)};
@@ -57,6 +58,7 @@ function toast(text) {
 function show(title, body) {
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = null;
+  uploadBatch = null;
   dialog.innerHTML = '<div class="dialog-head"><h2 id="dialog-title">' + title +
     '</h2>' + button('×', 'close', 'close', '', 'aria-label="Close"') + '</div><div class="dialog-body">' + body + '</div>';
   if (!dialog.open) dialog.showModal();
@@ -135,7 +137,7 @@ function render() {
   } else if (state.role === 'guest') {
     intro = 'Welcome, ' + state.name + '. ' + shotLabel();
     if (state.open && state.remaining) actions = button('Take a photo', 'capture', 'light', 'camera') +
-      button('Upload a photo', 'upload', 'ghost');
+      button('Upload photos', 'upload', 'ghost');
   } else if (state.canJoin) {
     intro = 'Add your photos to the wedding roll and leave the couple a note.';
     actions = button('Join the wedding', 'join', 'light', 'camera');
@@ -196,16 +198,18 @@ function invites() {
 }
 
 function photoForm(capture, note = false) {
-  const input = '<label>' + (note ? 'Photo (optional)' : 'Photo') +
+  const batch = !capture && !note;
+  const input = '<label>' + (note ? 'Photo (optional)' : batch ? 'Select photos' : 'Photo') +
     '<input id="image-input" type="file" name="file" accept="image/*"' +
-    (capture ? ' capture="environment"' : '') + (note ? '' : ' required') + '></label>';
-  show(note ? 'Write a note' : capture ? 'Take a photo' : 'Upload a photo', form(
+    (capture ? ' capture="environment"' : '') + (batch ? ' multiple' : '') + (note ? '' : ' required') + '></label>';
+  show(note ? 'Write a note' : capture ? 'Take a photo' : 'Upload photos', form(
     (note ? '<label>Your message<textarea name="message" placeholder="A favourite memory, or a wish for the couple…" required maxlength="700"></textarea></label>' : '') +
-    input + '<img id="upload-preview" class="device-preview" alt="Selected photo preview" hidden>' +
+    input + '<img id="upload-preview" class="device-preview" alt="Preview of the first selected photo" hidden>' +
     (note ? '' : '<label>Camera style<select name="style" id="photo-style"><option value="none">Natural</option>' +
       '<option value="sepia(0.28) saturate(0.9)">Warm film</option><option value="grayscale(1)">Black and white</option></select></label>') +
     '<p class="helper">' + (note ? 'Guests in the wedding can read your note as soon as you post it.' : shotLabel()) + '</p>',
-    note ? 'Post note' : 'Add to the roll', note ? 'note' : 'photo'));
+    note ? 'Post note' : 'Add to the roll', note ? 'note' : batch ? 'batch-photo' : 'photo') +
+    (batch ? '<p id="upload-progress" class="helper" role="status" hidden></p>' : ''));
   if (capture) $('image-input').click();
 }
 
@@ -313,12 +317,58 @@ async function recordRecap(photos) {
   }
 }
 
+async function submitBatch(target) {
+  const input = target.elements.file;
+  const style = target.elements.style;
+  const progress = $('upload-progress');
+  const submitter = target.querySelector('button[type="submit"]');
+  if (!uploadBatch) {
+    const files = Array.from(input.files);
+    if (!files.length) throw new Error('Choose at least one photo.');
+    if (files.length > state.remaining) {
+      throw new Error('Choose up to ' + state.remaining + ' photos. Each photo uses one shot.');
+    }
+    uploadBatch = {
+      entries: files.map(file => ({file, id: crypto.randomUUID().replaceAll('-', '')})),
+      filter: style.value,
+      saved: 0
+    };
+  }
+  const batch = uploadBatch;
+  const total = batch.entries.length;
+  input.disabled = true;
+  style.disabled = true;
+  progress.hidden = false;
+  try {
+    while (batch.saved < total) {
+      progress.textContent = 'Uploading photo ' + (batch.saved + 1) + ' of ' + total + '…';
+      const entry = batch.entries[batch.saved];
+      const body = new FormData();
+      body.set('file', await compressed(entry.file, batch.filter), 'wedding.jpg');
+      body.set('uploadId', entry.id);
+      await request('photo', body);
+      batch.saved++;
+    }
+  } catch (failure) {
+    progress.textContent = batch.saved + ' of ' + total + ' photos confirmed.';
+    submitter.textContent = 'Retry remaining photos';
+    await refresh().catch(() => {});
+    throw failure;
+  } finally {
+    input.disabled = false;
+    style.disabled = batch.saved < total;
+  }
+  await refresh().catch(() => {});
+  dialog.close();
+  toast(total === 1 ? 'Photo added to the roll.' : total + ' photos added to the roll.');
+}
+
 async function submit(event) {
   const target = event.target;
   if (!target.matches('[data-form]')) return;
   event.preventDefault();
   const kind = target.dataset.form;
-  const submitter = event.submitter;
+  const submitter = event.submitter || target.querySelector('button[type="submit"]');
   const error = target.querySelector('.error');
   const values = new FormData(target);
   const data = Object.fromEntries(values);
@@ -327,6 +377,10 @@ async function submit(event) {
   const close = dialog.querySelector('[data-action="close"]');
   if (close) close.disabled = true;
   try {
+    if (kind === 'batch-photo') {
+      await submitBatch(target);
+      return;
+    }
     if (kind === 'setup' || kind === 'settings') {
       for (const key of ['ends', 'reveal']) if (data[key]) data[key] = new Date(data[key]).toISOString();
     }
@@ -497,6 +551,17 @@ dialog.addEventListener('keydown', event => {
 document.addEventListener('submit', submit);
 document.addEventListener('click', act);
 document.addEventListener('change', event => {
+  if (event.target.id === 'image-input' && $('upload-progress')) {
+    uploadBatch = null;
+    const count = event.target.files.length;
+    const progress = $('upload-progress');
+    progress.hidden = !count;
+    progress.textContent = count === 1 ? '1 photo selected.' : count + ' photos selected.';
+    const form = event.target.form;
+    form.elements.style.disabled = false;
+    form.querySelector('button[type="submit"]').textContent = 'Add to the roll';
+    form.querySelector('.error').hidden = true;
+  }
   if (['image-input', 'photo-style'].includes(event.target.id)) updatePreview();
 });
 refresh().catch(error => {

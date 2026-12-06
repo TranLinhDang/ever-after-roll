@@ -171,6 +171,7 @@ def upload(environ):
         raise RequestError("We could not read that upload.")
     photo = None
     note = ""
+    upload_id = None
     for part in message.iter_parts():
         if part.get_content_disposition() != "form-data":
             continue
@@ -178,13 +179,15 @@ def upload(environ):
         payload = part.get_payload(decode=True)
         if field == "message" and payload is not None:
             note = clean(payload.decode("utf-8", errors="replace"), 700)
+        if field == "uploadId" and payload is not None:
+            upload_id = payload.decode("ascii", errors="replace")
         if field == "file" and payload:
             if len(payload) > MAX_IMAGE:
                 raise RequestError("Choose a photo smaller than 5 MB.", 413)
             if part.get_content_type() != "image/jpeg" or not payload.startswith(b"\xff\xd8\xff"):
                 raise RequestError("Choose a readable JPEG photo.")
             photo = payload
-    return photo, note
+    return photo, note, upload_id
 
 
 def response_json(value, status=200, headers=()):
@@ -233,6 +236,10 @@ class WeddingApp:
                 );
                 CREATE TABLE IF NOT EXISTS photos (
                     id TEXT PRIMARY KEY, image BLOB NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS photo_uploads (
+                    guest TEXT NOT NULL, upload_id TEXT NOT NULL, photo_id TEXT NOT NULL,
+                    PRIMARY KEY (guest, upload_id)
                 );
             """)
             legacy = data_dir / "wedding.json"
@@ -401,9 +408,17 @@ class WeddingApp:
 
     @staticmethod
     def contribute(db, state, guest, photo_data, is_photo):
-        image, message = photo_data
+        image, message, upload_id = photo_data
         entry = {"id": token(), "by": guest, "name": state["guests"][guest], "time": utc_now()}
         if is_photo:
+            if upload_id is not None:
+                if not valid_token(upload_id):
+                    raise RequestError("Invalid photo upload ID.")
+                saved = db.execute(
+                    "SELECT photo_id FROM photo_uploads WHERE guest = ? AND upload_id = ?", (guest, upload_id),
+                ).fetchone()
+                if saved:
+                    return saved[0]
             if not image:
                 raise RequestError("Choose a photo first.")
             config = state["config"]
@@ -416,6 +431,8 @@ class WeddingApp:
                 raise RequestError("You have used all your shots.")
             state["shotCounts"][guest] = used + 1
             state["photos"].insert(0, entry)
+            if upload_id is not None:
+                db.execute("INSERT INTO photo_uploads VALUES (?, ?, ?)", (guest, upload_id, entry["id"]))
         else:
             if not message:
                 raise RequestError("Write a message for the couple.")
