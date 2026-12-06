@@ -46,7 +46,9 @@ svg { width: 1.15rem; height: 1.15rem; flex: none; }
 nav { display: flex; gap: .35rem; justify-content: center; }
 nav button { background: transparent; color: var(--muted); font-size: .88rem; white-space: nowrap; }
 nav button[aria-current="true"] { color: var(--wine); background: #f4e9e7; }
-#account { justify-self: end; }
+.header-actions { justify-self: end; display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: .35rem; }
+#account:empty { display: none; }
+#language { width: auto; font-size: .88rem; color: var(--wine); }
 .shell { max-width: 1260px; padding: 1.8rem 2rem 0; margin: auto; }
 .hero {
   min-height: clamp(310px, 39vw, 460px); display: flex; align-items: center; position: relative; overflow: hidden;
@@ -148,7 +150,7 @@ textarea { min-height: 7rem; resize: vertical; }
   .top-inner { min-height: 60px; padding: 0 1rem; grid-template-columns: 1fr 1fr; gap: 0 .6rem; }
   nav:not(:empty) { grid-row: 2; grid-column: 1/-1; padding-bottom: .38rem; justify-content: stretch; }
   nav button { flex: 1; padding-inline: .5rem; }
-  #account { grid-row: 1; grid-column: 2; }
+  .header-actions { grid-row: 1; grid-column: 2; padding-block: .35rem; }
   #account button { padding-inline: .6rem; font-size: .88rem; }
   .hero { background-position: 60% center; }
   .hero-content { padding-block: 2.65rem 3.45rem; }

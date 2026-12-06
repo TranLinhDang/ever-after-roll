@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f8f4ed">
-  <meta name="description" content="Take photos, leave a note, and see the wedding through your guests’ eyes.">
+  <meta name="description" content="Chụp ảnh, gửi lời chúc và ngắm ngày cưới qua góc nhìn của khách mời.">
   <title>Ever After Roll</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/qrcode.js"></script>
@@ -13,26 +13,32 @@
 <body>
   <header class="top">
     <div class="top-inner">
-      <a class="brand" href="/" aria-label="Ever After Roll home">
+      <a class="brand" id="home-link" href="/" aria-label="Trang chủ Ever After Roll">
         <span class="brand-mark" aria-hidden="true">✳</span>
         <span>ever after <i>roll.</i></span>
       </a>
-      <nav id="navigation" aria-label="Wedding"></nav>
-      <span id="account"></span>
+      <nav id="navigation" aria-label="Ngày cưới"></nav>
+      <div class="header-actions">
+        <span id="account"></span>
+        <select id="language" aria-label="Ngôn ngữ">
+          <option value="vi" lang="vi" selected>Tiếng Việt</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </div>
     </div>
   </header>
   <main class="shell">
     <section class="hero" aria-labelledby="wedding-title">
       <div class="hero-content">
-        <p id="wedding-details" class="eyebrow">THE WEDDING ROLL</p>
-        <h1 id="wedding-title">A day to<br><em>remember.</em></h1>
-        <p id="wedding-intro">A shared camera for your wedding day.</p>
+        <p id="wedding-details" class="eyebrow">ALBUM NGÀY CƯỚI</p>
+        <h1 id="wedding-title">Một ngày<br><em>đáng nhớ.</em></h1>
+        <p id="wedding-intro">Cùng lưu lại những khoảnh khắc trong ngày cưới.</p>
         <div class="actions" id="hero-actions"></div>
       </div>
       <div class="film-edge" aria-hidden="true"></div>
     </section>
     <div class="workspace" id="workspace" aria-live="polite">
-      <section class="card"><h2>Opening the roll…</h2></section>
+      <section class="card"><h2 id="loading-roll">Đang mở album…</h2></section>
     </div>
     <footer><span class="brand-mark" aria-hidden="true">✳</span> Ever After Roll</footer>
   </main>
